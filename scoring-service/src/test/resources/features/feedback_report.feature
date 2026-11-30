@@ -49,3 +49,11 @@ Característica: Consulta del feedback de una práctica
     Cuando "luis" consulta el reporte de esa práctica
     Entonces recibe la respuesta 404
     Y el reporte no incluye puntuación
+
+  # SB2-04, US20, TS04
+  Escenario: La consulta sin sesión iniciada se rechaza
+    Dado que "ana" cerró una práctica
+    Y el análisis de esa práctica encontró 3 muletillas en 14 palabras
+    Cuando alguien consulta el reporte de esa práctica sin token
+    Entonces recibe la respuesta 401
+    Y el reporte no incluye puntuación

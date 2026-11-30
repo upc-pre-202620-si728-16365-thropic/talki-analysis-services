@@ -3,6 +3,7 @@ package com.thropic.talki.scoring.bdd;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.thropic.talki.scoring.contract.TestTokens;
 import com.thropic.talki.scoring.domain.model.ScoreResult;
 import com.thropic.talki.scoring.infrastructure.persistence.ScoreResultRepository;
 import io.cucumber.java.Before;
@@ -18,6 +19,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 import java.io.IOException;
@@ -101,6 +103,11 @@ public class FeedbackReportSteps {
         response = report();
     }
 
+    @Cuando("alguien consulta el reporte de esa práctica sin token")
+    public void requestReportWithoutToken() {
+        response = rest.getForEntity("/v1/reports/{id}", JsonNode.class, sessionId);
+    }
+
     @Entonces("recibe la respuesta {int}")
     public void receivesStatus(int status) {
         assertThat(response.getStatusCode().value()).isEqualTo(status);
@@ -144,7 +151,8 @@ public class FeedbackReportSteps {
     }
 
     private ResponseEntity<JsonNode> report() {
-        return rest.getForEntity("/v1/reports/{id}?userId={user}", JsonNode.class, sessionId, requesterId);
+        return rest.exchange("/v1/reports/{id}", HttpMethod.GET,
+                TestTokens.bearer(TestTokens.forUser(requesterId)), JsonNode.class, sessionId);
     }
 
     private void publishAnalysis() throws IOException {

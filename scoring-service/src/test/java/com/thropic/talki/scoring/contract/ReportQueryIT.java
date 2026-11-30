@@ -8,9 +8,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -19,7 +21,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 
-/** Contrato de TS04: 200 con reporte, 202 con estado y 404 si no está disponible. */
+/** Contrato de TS04: 200 con reporte, 202 con estado, 404 si no está disponible y 401 sin token válido. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReportQueryIT extends AbstractRabbitIT {
 
@@ -128,15 +130,47 @@ class ReportQueryIT extends AbstractRabbitIT {
     }
 
     @Test
-    void missingUserId_shouldAnswer400() {
+    void withoutToken_shouldAnswer401() {
         ResponseEntity<JsonNode> response = rest.getForEntity("/v1/reports/" + sessionId, JsonNode.class);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(400);
-        assertThat(response.getBody().get("code").asText()).isEqualTo("INVALID_ARGUMENT");
+        assertThat(response.getStatusCode().value()).isEqualTo(401);
+        assertThat(response.getBody().get("code").asText()).isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void expiredOrForeignToken_shouldAnswer401() {
+        assertThat(withToken(TestTokens.expiredForUser(OWNER)).getStatusCode().value()).isEqualTo(401);
+        assertThat(withToken(TestTokens.signedWithOtherSecret(OWNER)).getStatusCode().value()).isEqualTo(401);
+    }
+
+    /** Una ruta codificada se enruta igual en Spring MVC; también debe exigir token. */
+    @Test
+    void percentEncodedPath_shouldStillRequireAToken() {
+        URI encoded = URI.create(rest.getRootUri() + "/v1/%72eports/" + sessionId);
+        assertThat(rest.getForEntity(encoded, JsonNode.class).getStatusCode().value()).isEqualTo(401);
+        assertThat(rest.getForEntity("/v1/scores/health", JsonNode.class).getStatusCode().value())
+                .as("la salud del servicio sigue pública").isEqualTo(200);
+    }
+
+    /** SB2-04: un userId en la query ya no decide de quién es el reporte. */
+    @Test
+    void userIdInQuery_shouldNotOverrideTheTokenIdentity() throws IOException {
+        publishFillersAnalyzed(sessionId, OWNER);
+        awaitReport(200);
+
+        ResponseEntity<JsonNode> response = rest.exchange("/v1/reports/{id}?userId={user}", HttpMethod.GET,
+                TestTokens.bearer(TestTokens.forUser("user-intruder")), JsonNode.class, sessionId, OWNER);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        assertThat(response.getBody().has("scores")).isFalse();
     }
 
     private ResponseEntity<JsonNode> report(String userId) {
-        return rest.getForEntity("/v1/reports/{id}?userId={user}", JsonNode.class, sessionId, userId);
+        return withToken(TestTokens.forUser(userId));
+    }
+
+    private ResponseEntity<JsonNode> withToken(String token) {
+        return rest.exchange("/v1/reports/{id}", HttpMethod.GET, TestTokens.bearer(token), JsonNode.class, sessionId);
     }
 
     private ResponseEntity<JsonNode> awaitReport(int status) {
