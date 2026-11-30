@@ -43,6 +43,7 @@ public abstract class AbstractRabbitIT {
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
+        registry.add("jwt.secret", () -> TestTokens.SECRET);
     }
 
     protected final ObjectMapper json = new ObjectMapper();

@@ -21,6 +21,11 @@ spring:
 server:
   port: ${PORT:8088}
 
+jwt:
+  # Compartido con identity-service. Sin valor por defecto: si falta JWT_SECRET
+  # el servicio no arranca, igual que session-service (SB1-07-D).
+  secret: ${JWT_SECRET}
+
 logging:
   level:
     com.thropic.talki: DEBUG

@@ -3,6 +3,7 @@ package com.thropic.talki.scoring.interfaces.rest;
 import com.thropic.talki.scoring.domain.model.AnalysisState;
 import com.thropic.talki.scoring.domain.model.ScoreResult;
 import com.thropic.talki.scoring.infrastructure.persistence.ScoreResultRepository;
+import com.thropic.talki.scoring.infrastructure.security.JwtAuthenticationFilter;
 import com.thropic.talki.scoring.interfaces.rest.dto.AnalysisStatusResponse;
 import com.thropic.talki.scoring.interfaces.rest.dto.ApiErrorResponse;
 import com.thropic.talki.scoring.interfaces.rest.dto.ReportResponse;
@@ -12,13 +13,14 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
@@ -27,9 +29,8 @@ import java.util.Optional;
 /**
  * Consulta del reporte de una práctica (TS04).
  *
- * <p>La propiedad se compara con el {@code userId} recibido. Ese valor lo declara quien
- * llama, igual que en /v1/progress/dashboard: hasta que el servicio valide el JWT no es
- * una autorización real.
+ * <p>SB2-04: el propietario se compara con el usuario del JWT, no con un valor enviado por
+ * el cliente. Un reporte ajeno responde 404 para no revelar que la práctica existe.
  */
 @RestController
 @RequestMapping("/v1/reports")
@@ -87,8 +88,9 @@ public class ReportController {
     }
 
     @Operation(summary = "Consultar el reporte de una práctica",
-            description = "Solo el estado COMPLETED incluye puntuación. El userId lo declara quien llama: "
-                    + "el servicio aún no valida el JWT, así que esta comparación no es una autorización real.")
+            description = "Solo el estado COMPLETED incluye puntuación. El propietario se toma del JWT "
+                    + "(claim userId); un reporte de otro estudiante responde 404.",
+            security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponse(responseCode = "200", description = "Evaluación disponible, o práctica sin evidencia suficiente (sin puntuación)",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ReportResponse.class),
@@ -105,11 +107,11 @@ public class ReportController {
                             @ExampleObject(name = "Fallido", value = """
                                     { "sessionId": "session-123", "analysisState": "FAILED", "message": "El análisis falló y no se generó una puntuación" }""")
                     }))
-    @ApiResponse(responseCode = "400", description = "Falta userId",
+    @ApiResponse(responseCode = "401", description = "Sin token, token inválido o vencido",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiErrorResponse.class),
                     examples = @ExampleObject("""
-                            { "code": "INVALID_ARGUMENT", "message": "Falta el parámetro userId", "timestamp": "2026-11-04T02:37:20Z" }""")))
+                            { "code": "UNAUTHENTICATED", "message": "Se requiere un token válido", "timestamp": "2026-11-30T02:37:20Z" }""")))
     @ApiResponse(responseCode = "404", description = "La práctica no existe o no está disponible para este usuario",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiErrorResponse.class),
@@ -118,7 +120,7 @@ public class ReportController {
     @GetMapping(value = "/{sessionId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> getReport(
             @Parameter(description = "Identificador de la práctica", example = "session-123") @PathVariable String sessionId,
-            @Parameter(description = "Usuario que consulta", example = "42") @RequestParam String userId) {
+            @Parameter(hidden = true) @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) String userId) {
         Optional<ScoreResult> found = scoreResultRepository.findBySessionId(sessionId)
                 .filter(result -> result.getUserId().equals(userId));
         if (found.isEmpty()) {
