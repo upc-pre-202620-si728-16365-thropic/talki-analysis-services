@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Valida el JWT emitido por identity-service (HS256 con el mismo JWT_SECRET) en las
@@ -45,10 +46,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Solo los reportes son datos de un estudiante; salud, actuator y OpenAPI siguen públicos. */
+    /**
+     * Rutas públicas: monitoreo y documentación. Todo lo demás exige token.
+     *
+     * <p>Se exceptúa por lista de rutas públicas y no por el prefijo de las protegidas: la URI
+     * cruda conserva la codificación (por ejemplo {@code /v1/%67amification}) mientras Spring MVC
+     * enruta con la ruta decodificada, así que un prefijo protegido podía saltarse. Una ruta
+     * pública codificada, en cambio, solo termina pidiendo token.
+     */
+    private static final List<String> PUBLIC_PREFIXES = List.of("/actuator", "/swagger-ui", "/v3/api-docs", "/v1/scores/health");
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/v1/reports");
+        String path = request.getRequestURI();
+        return PUBLIC_PREFIXES.stream().anyMatch(path::startsWith);
     }
 
     @Override
