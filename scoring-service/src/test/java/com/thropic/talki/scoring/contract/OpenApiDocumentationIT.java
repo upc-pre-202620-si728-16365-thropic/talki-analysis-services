@@ -27,8 +27,12 @@ class OpenApiDocumentationIT extends AbstractRabbitIT {
         assertThat(responses.at("/202/content/" + encoded(JSON) + "/schema/$ref").asText())
                 .endsWith("AnalysisStatusResponse");
         assertThat(responses.at("/202/content/" + encoded(JSON) + "/examples")).hasSize(2);
-        assertThat(responses.at("/400/content/" + encoded(JSON) + "/schema/$ref").asText())
+        assertThat(responses.at("/401/content/" + encoded(JSON) + "/schema/$ref").asText())
                 .endsWith("ApiErrorResponse");
+        assertThat(responses.has("400")).as("el userId ya no es un parámetro").isFalse();
+        assertThat(apiDocs().at("/paths/~1v1~1reports~1{sessionId}/get/parameters").toString())
+                .doesNotContain("userId");
+        assertThat(apiDocs().at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
         assertThat(responses.at("/404/content/" + encoded(JSON) + "/schema/$ref").asText())
                 .endsWith("ApiErrorResponse");
     }
