@@ -12,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -140,6 +141,15 @@ class ReportQueryIT extends AbstractRabbitIT {
     void expiredOrForeignToken_shouldAnswer401() {
         assertThat(withToken(TestTokens.expiredForUser(OWNER)).getStatusCode().value()).isEqualTo(401);
         assertThat(withToken(TestTokens.signedWithOtherSecret(OWNER)).getStatusCode().value()).isEqualTo(401);
+    }
+
+    /** Una ruta codificada se enruta igual en Spring MVC; también debe exigir token. */
+    @Test
+    void percentEncodedPath_shouldStillRequireAToken() {
+        URI encoded = URI.create(rest.getRootUri() + "/v1/%72eports/" + sessionId);
+        assertThat(rest.getForEntity(encoded, JsonNode.class).getStatusCode().value()).isEqualTo(401);
+        assertThat(rest.getForEntity("/v1/scores/health", JsonNode.class).getStatusCode().value())
+                .as("la salud del servicio sigue pública").isEqualTo(200);
     }
 
     /** SB2-04: un userId en la query ya no decide de quién es el reporte. */
