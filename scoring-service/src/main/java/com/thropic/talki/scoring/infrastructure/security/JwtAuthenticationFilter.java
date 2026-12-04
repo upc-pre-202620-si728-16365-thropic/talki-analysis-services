@@ -1,6 +1,7 @@
 package com.thropic.talki.scoring.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thropic.talki.scoring.infrastructure.i18n.Messages;
 import com.thropic.talki.scoring.interfaces.rest.dto.ApiErrorResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -68,7 +69,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
-            reject(response);
+            reject(request, response);
             return;
         }
         try {
@@ -79,24 +80,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .getBody();
             Object userId = claims.get("userId");
             if (userId == null || userId.toString().isBlank()) {
-                reject(response);
+                reject(request, response);
                 return;
             }
             request.setAttribute(USER_ID_ATTRIBUTE, userId.toString());
             filterChain.doFilter(request, response);
         } catch (JwtException | IllegalArgumentException e) {
             log.warn("JWT rechazado para {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
-            reject(response);
+            reject(request, response);
         }
     }
 
-    private void reject(HttpServletResponse response) throws IOException {
+    private void reject(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(response.getWriter(), new ApiErrorResponse(
                 "UNAUTHENTICATED",
-                "Se requiere un token válido",
+                Messages.forRequest(request).get(Messages.Key.UNAUTHENTICATED),
                 Instant.now().toString()));
     }
 }

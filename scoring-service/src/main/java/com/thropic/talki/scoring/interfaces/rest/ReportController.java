@@ -2,6 +2,7 @@ package com.thropic.talki.scoring.interfaces.rest;
 
 import com.thropic.talki.scoring.domain.model.AnalysisState;
 import com.thropic.talki.scoring.domain.model.ScoreResult;
+import com.thropic.talki.scoring.infrastructure.i18n.Messages;
 import com.thropic.talki.scoring.infrastructure.persistence.ScoreResultRepository;
 import com.thropic.talki.scoring.infrastructure.security.JwtAuthenticationFilter;
 import com.thropic.talki.scoring.interfaces.rest.dto.AnalysisStatusResponse;
@@ -20,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -78,9 +80,6 @@ public class ReportController {
               "computedAt": "2026-11-03T21:37:20.610629"
             }""";
 
-    private static final String PENDING_MESSAGE = "El análisis de la práctica sigue en proceso";
-    private static final String FAILED_MESSAGE = "El análisis falló y no se generó una puntuación";
-
     private final ScoreResultRepository scoreResultRepository;
 
     public ReportController(ScoreResultRepository scoreResultRepository) {
@@ -89,7 +88,8 @@ public class ReportController {
 
     @Operation(summary = "Consultar el reporte de una práctica",
             description = "Solo el estado COMPLETED incluye puntuación. El propietario se toma del JWT "
-                    + "(claim userId); un reporte de otro estudiante responde 404.",
+                    + "(claim userId); un reporte de otro estudiante responde 404. Los mensajes salen en inglés "
+                    + "por defecto y en español si Accept-Language empieza por es (es, es-419, es-PE).",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponse(responseCode = "200", description = "Evaluación disponible, o práctica sin evidencia suficiente (sin puntuación)",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -103,30 +103,34 @@ public class ReportController {
                     schema = @Schema(implementation = AnalysisStatusResponse.class),
                     examples = {
                             @ExampleObject(name = "En proceso", value = """
-                                    { "sessionId": "session-123", "analysisState": "PENDING", "message": "El análisis de la práctica sigue en proceso" }"""),
+                                    { "sessionId": "session-123", "analysisState": "PENDING", "message": "The practice analysis is still in progress" }"""),
                             @ExampleObject(name = "Fallido", value = """
-                                    { "sessionId": "session-123", "analysisState": "FAILED", "message": "El análisis falló y no se generó una puntuación" }""")
+                                    { "sessionId": "session-123", "analysisState": "FAILED", "message": "The analysis failed and no score was generated" }""")
                     }))
     @ApiResponse(responseCode = "401", description = "Sin token, token inválido o vencido",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiErrorResponse.class),
                     examples = @ExampleObject("""
-                            { "code": "UNAUTHENTICATED", "message": "Se requiere un token válido", "timestamp": "2026-11-30T02:37:20Z" }""")))
+                            { "code": "UNAUTHENTICATED", "message": "A valid token is required", "timestamp": "2026-11-30T02:37:20Z" }""")))
     @ApiResponse(responseCode = "404", description = "La práctica no existe o no está disponible para este usuario",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ApiErrorResponse.class),
                     examples = @ExampleObject("""
-                            { "code": "REPORT_NOT_AVAILABLE", "message": "El reporte no existe o no está disponible para este usuario", "timestamp": "2026-11-04T02:37:20Z" }""")))
+                            { "code": "REPORT_NOT_AVAILABLE", "message": "The report does not exist or is not available for this user", "timestamp": "2026-11-04T02:37:20Z" }""")))
     @GetMapping(value = "/{sessionId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> getReport(
             @Parameter(description = "Identificador de la práctica", example = "session-123") @PathVariable String sessionId,
-            @Parameter(hidden = true) @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) String userId) {
+            @Parameter(hidden = true) @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) String userId,
+            @Parameter(description = "Idioma de los mensajes: inglés por defecto, español si empieza por es",
+                    example = "es-419")
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        Messages messages = Messages.forAcceptLanguage(acceptLanguage);
         Optional<ScoreResult> found = scoreResultRepository.findBySessionId(sessionId)
                 .filter(result -> result.getUserId().equals(userId));
         if (found.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiErrorResponse(
                     "REPORT_NOT_AVAILABLE",
-                    "El reporte no existe o no está disponible para este usuario",
+                    messages.get(Messages.Key.REPORT_NOT_AVAILABLE),
                     Instant.now().toString()));
         }
         ScoreResult result = found.get();
@@ -134,9 +138,9 @@ public class ReportController {
         return switch (state) {
             case COMPLETED, INSUFFICIENT_EVIDENCE -> ResponseEntity.ok(ReportResponse.from(result));
             case PENDING -> ResponseEntity.status(HttpStatus.ACCEPTED)
-                    .body(new AnalysisStatusResponse(sessionId, state, PENDING_MESSAGE));
+                    .body(new AnalysisStatusResponse(sessionId, state, messages.get(Messages.Key.ANALYSIS_PENDING)));
             case FAILED -> ResponseEntity.status(HttpStatus.ACCEPTED)
-                    .body(new AnalysisStatusResponse(sessionId, state, FAILED_MESSAGE));
+                    .body(new AnalysisStatusResponse(sessionId, state, messages.get(Messages.Key.ANALYSIS_FAILED)));
         };
     }
 }

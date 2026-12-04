@@ -19,6 +19,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
@@ -106,6 +108,19 @@ public class FeedbackReportSteps {
     @Cuando("alguien consulta el reporte de esa práctica sin token")
     public void requestReportWithoutToken() {
         response = rest.getForEntity("/v1/reports/{id}", JsonNode.class, sessionId);
+    }
+
+    @Cuando("alguien consulta el reporte de esa práctica sin token en {string}")
+    public void requestReportWithoutTokenIn(String language) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.ACCEPT_LANGUAGE, language);
+        response = rest.exchange("/v1/reports/{id}", HttpMethod.GET, new HttpEntity<>(headers),
+                JsonNode.class, sessionId);
+    }
+
+    @Entonces("el mensaje de error es {string}")
+    public void errorMessageIs(String message) {
+        assertThat(response.getBody().get("message").asText()).isEqualTo(message);
     }
 
     @Entonces("recibe la respuesta {int}")

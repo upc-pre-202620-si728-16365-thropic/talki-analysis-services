@@ -1,5 +1,7 @@
 package com.thropic.talki.scoring.infrastructure;
 
+import com.thropic.talki.scoring.infrastructure.i18n.Messages;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,6 +20,10 @@ import java.util.Map;
  * ApiErrorResponse estándar (code, message, timestamp) consumido por el
  * frontend Angular y verificado por los contratos Pact descritos en 5.1.1.
  * Aplica el patrón Refactor RF-05 documentado en el Capítulo V.
+ *
+ * <p>SB2-03: los mensajes propios salen en inglés por defecto y en español si
+ * {@code Accept-Language} empieza por {@code es}. Los de IllegalArgument/IllegalState
+ * se devuelven tal cual los escribió quien lanzó la excepción.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -25,10 +31,11 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<Map<String, Object>> handleMissingParameter(MissingServletRequestParameterException ex) {
+    public ResponseEntity<Map<String, Object>> handleMissingParameter(MissingServletRequestParameterException ex,
+                                                                      HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                 "code", "INVALID_ARGUMENT",
-                "message", "Falta el parámetro " + ex.getParameterName(),
+                "message", Messages.forRequest(request).get(Messages.Key.MISSING_PARAMETER, ex.getParameterName()),
                 "timestamp", Instant.now().toString()
         ));
     }
@@ -54,21 +61,22 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex,
+                                                                   HttpServletRequest request) {
         log.warn("[scoring-service] Data integrity violation — {}", ex.getMostSpecificCause().getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                 "code", "DUPLICATE_RESOURCE",
-                "message", "Resource already exists",
+                "message", Messages.forRequest(request).get(Messages.Key.DUPLICATE_RESOURCE),
                 "timestamp", Instant.now().toString()
         ));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
+    public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("[scoring-service] Unexpected error", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
                 "code", "INTERNAL_ERROR",
-                "message", "Unexpected error occurred",
+                "message", Messages.forRequest(request).get(Messages.Key.INTERNAL_ERROR),
                 "timestamp", Instant.now().toString()
         ));
     }
