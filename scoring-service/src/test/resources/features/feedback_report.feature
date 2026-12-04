@@ -57,3 +57,17 @@ Característica: Consulta del feedback de una práctica
     Cuando alguien consulta el reporte de esa práctica sin token
     Entonces recibe la respuesta 401
     Y el reporte no incluye puntuación
+
+  # SB2-03, TS04
+  Escenario: El rechazo sin token respeta el idioma del cliente
+    Dado que "ana" cerró una práctica
+    Cuando alguien consulta el reporte de esa práctica sin token en "es-419"
+    Entonces recibe la respuesta 401
+    Y el mensaje de error es "Se requiere un token válido"
+
+  # SB2-03, TS04
+  Escenario: El rechazo sin token sale en inglés por defecto
+    Dado que "ana" cerró una práctica
+    Cuando alguien consulta el reporte de esa práctica sin token
+    Entonces recibe la respuesta 401
+    Y el mensaje de error es "A valid token is required"

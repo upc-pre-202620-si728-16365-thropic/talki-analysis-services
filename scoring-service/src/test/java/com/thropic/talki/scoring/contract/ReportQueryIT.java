@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
@@ -135,6 +137,50 @@ class ReportQueryIT extends AbstractRabbitIT {
 
         assertThat(response.getStatusCode().value()).isEqualTo(401);
         assertThat(response.getBody().get("code").asText()).isEqualTo("UNAUTHENTICATED");
+        assertThat(response.getBody().get("message").asText()).isEqualTo("A valid token is required");
+    }
+
+    /** SB2-03: es, es-419 y es-PE reciben el mensaje en español; el code no cambia. */
+    @Test
+    void withoutToken_andSpanishAcceptLanguage_shouldAnswerInSpanish() {
+        for (String tag : new String[]{"es", "es-419", "es-PE"}) {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.ACCEPT_LANGUAGE, tag);
+            ResponseEntity<JsonNode> response = rest.exchange("/v1/reports/{id}", HttpMethod.GET,
+                    new HttpEntity<>(headers), JsonNode.class, sessionId);
+
+            assertThat(response.getStatusCode().value()).as(tag).isEqualTo(401);
+            assertThat(response.getBody().get("code").asText()).as(tag).isEqualTo("UNAUTHENTICATED");
+            assertThat(response.getBody().get("message").asText()).as(tag).isEqualTo("Se requiere un token válido");
+        }
+    }
+
+    @Test
+    void unknownSession_shouldExplainInEnglishByDefaultAndInSpanishOnRequest() {
+        ResponseEntity<JsonNode> english = report(OWNER);
+        assertThat(english.getBody().get("code").asText()).isEqualTo("REPORT_NOT_AVAILABLE");
+        assertThat(english.getBody().get("message").asText())
+                .isEqualTo("The report does not exist or is not available for this user");
+
+        ResponseEntity<JsonNode> spanish = rest.exchange("/v1/reports/{id}", HttpMethod.GET,
+                spanish(TestTokens.forUser(OWNER)), JsonNode.class, sessionId);
+        assertThat(spanish.getStatusCode().value()).isEqualTo(404);
+        assertThat(spanish.getBody().get("code").asText()).isEqualTo("REPORT_NOT_AVAILABLE");
+        assertThat(spanish.getBody().get("message").asText())
+                .isEqualTo("El reporte no existe o no está disponible para este usuario");
+    }
+
+    @Test
+    void pendingAnalysis_shouldExplainInEnglishByDefaultAndInSpanishOnRequest() throws IOException {
+        publishSessionFinalized(sessionId, OWNER);
+
+        assertThat(awaitReport(202).getBody().get("message").asText())
+                .isEqualTo("The practice analysis is still in progress");
+        ResponseEntity<JsonNode> spanish = rest.exchange("/v1/reports/{id}", HttpMethod.GET,
+                spanish(TestTokens.forUser(OWNER)), JsonNode.class, sessionId);
+        assertThat(spanish.getStatusCode().value()).isEqualTo(202);
+        assertThat(spanish.getBody().get("message").asText())
+                .isEqualTo("El análisis de la práctica sigue en proceso");
     }
 
     @Test
@@ -163,6 +209,13 @@ class ReportQueryIT extends AbstractRabbitIT {
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
         assertThat(response.getBody().has("scores")).isFalse();
+    }
+
+    private static HttpEntity<Void> spanish(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        headers.set(HttpHeaders.ACCEPT_LANGUAGE, "es-419");
+        return new HttpEntity<>(headers);
     }
 
     private ResponseEntity<JsonNode> report(String userId) {
